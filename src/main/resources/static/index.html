@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PostgreSQL pgvector + JPA / Hibernate + Spring AI</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface-2: #273549;
+            --border: #334155;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --green: #34d399;
+            --amber: #fbbf24;
+            --red: #f87171;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+        header {
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            border-bottom: 1px solid var(--border);
+            padding: 20px 28px;
+        }
+        header h1 { margin: 0 0 6px; font-size: 1.45rem; }
+        header p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+        .container {
+            max-width: 1180px;
+            margin: 0 auto;
+            padding: 22px 24px 60px;
+        }
+        .tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        .tab-btn {
+            background: var(--surface);
+            color: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 9px 15px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        .tab-btn.active {
+            background: var(--accent);
+            color: #082f49;
+            border-color: var(--accent);
+        }
+        .panel { display: none; }
+        .panel.active { display: block; }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px 20px;
+            margin-bottom: 16px;
+        }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        input[type="text"], textarea, select {
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 0.93rem;
+            width: 100%;
+        }
+        .grow { flex: 1; min-width: 240px; }
+        select.compact { width: auto; min-width: 160px; }
+        button.primary {
+            background: var(--accent);
+            color: #082f49;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        button.primary:hover { background: var(--accent-hover); }
+        button.secondary {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 9px 14px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.88rem;
+        }
+        .badge {
+            display: inline-block;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            color: var(--accent);
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-right: 6px;
+        }
+        .distance { color: var(--green); font-family: monospace; font-size: 0.85rem; }
+        .muted { color: var(--muted); font-size: 0.88rem; }
+        pre {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            overflow-x: auto;
+            font-size: 0.84rem;
+            color: #cbd5e1;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+        th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+        th { color: var(--muted); font-weight: 600; }
+        .answer-box {
+            background: #0c1a2e;
+            border: 1px solid #0284c7;
+            border-radius: 10px;
+            padding: 16px;
+            margin-top: 12px;
+            font-size: 0.98rem;
+        }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+        .chip {
+            background: var(--surface-2);
+            color: var(--muted);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+        .chip:hover { color: var(--text); border-color: var(--accent); }
+    </style>
+</head>
+<body>
+<header>
+    <h1>PostgreSQL pgvector + JPA / Hibernate + Spring AI</h1>
+    <p>Hypersistence Utils <code>PostgreSQLVectorType</code> (<code>vector(1024)</code>), HNSW cosine index, SQL filtering, <code>AVG(vector)</code> recommendations &amp; Ollama RAG</p>
+</header>
+
+<div class="container">
+    <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('rag', this)">RAG Assistant</button>
+        <button class="tab-btn" onclick="showTab('search', this)">Semantic Search &amp; HNSW</button>
+        <button class="tab-btn" onclick="showTab('recommend', this)">User Recommendations</button>
+        <button class="tab-btn" onclick="showTab('posts', this)">Blog Posts (CRUD)</button>
+    </div>
+
+    <!-- RAG PANEL -->
+    <section id="tab-rag" class="panel active">
+        <div class="card">
+            <h3>Ask the Blog Assistant (RAG)</h3>
+            <div class="row">
+                <input id="rag-question" class="grow" type="text"
+                       value="How can I speed up saving thousands of entities with Hibernate?"
+                       placeholder="Ask a question about Java persistence or PostgreSQL...">
+                <button class="primary" onclick="askRag()">Ask Ollama + pgvector</button>
+            </div>
+            <div class="chips">
+                <span class="chip" onclick="setVal('rag-question', this.textContent)">How can I speed up saving thousands of entities with Hibernate?</span>
+                <span class="chip" onclick="setVal('rag-question', this.textContent)">How do readers and writers interact in PostgreSQL MVCC?</span>
+                <span class="chip" onclick="setVal('rag-question', this.textContent)">Why is offset pagination slow and how can I fix it?</span>
+            </div>
+            <div id="rag-output"></div>
+        </div>
+    </section>
+
+    <!-- SEMANTIC SEARCH PANEL -->
+    <section id="tab-search" class="panel">
+        <div class="card">
+            <h3>Semantic Search + Relational Tag Filter</h3>
+            <div class="row">
+                <input id="search-query" class="grow" type="text"
+                       value="How can I group many writes so they reach the database together?"
+                       placeholder="Search by meaning...">
+                <select id="search-tag" class="compact">
+                    <option value="">All tags</option>
+                </select>
+                <button class="primary" onclick="runSearch()">Search</button>
+                <button class="secondary" onclick="runDistances()">Compare Operators</button>
+                <button class="secondary" onclick="runExplain()">EXPLAIN HNSW</button>
+            </div>
+            <div class="chips">
+                <span class="chip" onclick="setVal('search-query', this.textContent)">How can I group many writes so they reach the database together?</span>
+                <span class="chip" onclick="setVal('search-query', this.textContent)">How can I make my SQL queries run faster?</span>
+                <span class="chip" onclick="setVal('search-query', this.textContent)">How can I prevent lost updates?</span>
+            </div>
+        </div>
+        <div id="search-results"></div>
+    </section>
+
+    <!-- RECOMMENDATIONS PANEL -->
+    <section id="tab-recommend" class="panel">
+        <div class="card">
+            <h3>Personalized Recommendations via <code>AVG(comment.embedding)</code></h3>
+            <p class="muted">PostgreSQL computes the user's interest vector directly in SQL from their upvoted comments—no embedding model call required.</p>
+            <div class="row">
+                <select id="rec-user" class="compact"></select>
+                <button class="primary" onclick="loadRecommendations()">Get Recommendations</button>
+            </div>
+        </div>
+        <div id="user-votes-box"></div>
+        <div id="rec-results"></div>
+    </section>
+
+    <!-- POSTS CRUD PANEL -->
+    <section id="tab-posts" class="panel">
+        <div class="card">
+            <h3>Create New Post (Auto-Embedded via Ollama)</h3>
+            <div style="display: grid; gap: 10px;">
+                <input id="new-title" type="text" placeholder="Post title (max 100 chars)">
+                <textarea id="new-content" rows="3" placeholder="Post content..."></textarea>
+                <div class="row">
+                    <input id="new-tags" class="grow" type="text" placeholder="Comma-separated tags (e.g. PostgreSQL, Performance)">
+                    <button class="primary" onclick="createPost()">Create &amp; Embed</button>
+                </div>
+            </div>
+        </div>
+        <div id="posts-list"></div>
+    </section>
+</div>
+
+<script>
+    let cachedUsers = [];
+
+    function showTab(name, btn) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('tab-' + name).classList.add('active');
+        btn.classList.add('active');
+        if (name === 'posts') loadPosts();
+        if (name === 'recommend') loadUsers().then(loadRecommendations);
+    }
+
+    function setVal(id, text) {
+        document.getElementById(id).value = text;
+    }
+
+    function esc(str) {
+        return String(str)
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;');
+    }
+
+    async function loadTags() {
+        const tags = await fetch('/api/tags').then(r => r.json());
+        const sel = document.getElementById('search-tag');
+        sel.innerHTML = '<option value="">All tags</option>' +
+            tags.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    }
+
+    async function loadUsers() {
+        cachedUsers = await fetch('/api/users').then(r => r.json());
+        const sel = document.getElementById('rec-user');
+        const current = sel.value;
+        sel.innerHTML = cachedUsers.map(u =>
+            `<option value="${u.id}">${esc(u.firstName)} ${esc(u.lastName)} (ID ${u.id})</option>`
+        ).join('');
+        if (current) sel.value = current;
+    }
+
+    async function askRag() {
+        const q = document.getElementById('rag-question').value.trim();
+        if (!q) return;
+        const out = document.getElementById('rag-output');
+        out.innerHTML = '<p class="muted">Retrieving top 3 posts from pgvector and generating answer with Ollama...</p>';
+        const res = await fetch('/api/rag/ask', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question: q })
+        }).then(r => r.json());
+
+        out.innerHTML = `
+            <div class="answer-box">
+                <strong>Answer:</strong>
+                <p style="margin: 8px 0 0;">${esc(res.answer)}</p>
+            </div>
+            <h4 style="margin: 18px 0 8px;">Retrieved Context Posts</h4>
+            ${res.sources.map(s => `
+                <div class="card">
+                    <div class="row" style="justify-content: space-between;">
+                        <strong>#${s.id}: ${esc(s.title)}</strong>
+                        <span class="distance">cosine distance: ${s.distance.toFixed(6)}</span>
+                    </div>
+                    <p class="muted" style="margin-bottom: 0;">${esc(s.content)}</p>
+                </div>
+            `).join('')}
+        `;
+    }
+
+    async function runSearch() {
+        const q = document.getElementById('search-query').value.trim();
+        const tag = document.getElementById('search-tag').value;
+        const box = document.getElementById('search-results');
+        box.innerHTML = '<p class="muted">Embedding query and searching pgvector...</p>';
+        const url = `/api/search?query=${encodeURIComponent(q)}&limit=3` + (tag ? `&tag=${encodeURIComponent(tag)}` : '');
+        const items = await fetch(url).then(r => r.json());
+        box.innerHTML = items.length === 0
+            ? '<div class="card">No matching posts found.</div>'
+            : items.map(p => `
+                <div class="card">
+                    <div class="row" style="justify-content: space-between;">
+                        <strong>#${p.id}: ${esc(p.title)}</strong>
+                        <span class="distance">&lt;=&gt; distance: ${p.distance.toFixed(6)}</span>
+                    </div>
+                    <p class="muted" style="margin-bottom: 0;">${esc(p.content)}</p>
+                </div>
+            `).join('');
+    }
+
+    async function runDistances() {
+        const q = document.getElementById('search-query').value.trim();
+        const box = document.getElementById('search-results');
+        box.innerHTML = '<p class="muted">Comparing all 4 pgvector distance operators...</p>';
+        const rows = await fetch(`/api/search/distances?query=${encodeURIComponent(q)}&limit=5`).then(r => r.json());
+        box.innerHTML = `
+            <div class="card">
+                <h4>pgvector Distance Operators Comparison</h4>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Post</th>
+                            <th>Cosine (<code>&lt;=&gt;</code>)</th>
+                            <th>Euclidean L2 (<code>&lt;-&gt;</code>)</th>
+                            <th>Neg. Inner Product (<code>&lt;#&gt;</code>)</th>
+                            <th>Taxicab L1 (<code>&lt;+&gt;</code>)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map(r => `
+                            <tr>
+                                <td>#${r.id}: ${esc(r.title)}</td>
+                                <td>${r.cosineDistance.toFixed(6)}</td>
+                                <td>${r.euclideanDistance.toFixed(6)}</td>
+                                <td>${r.negativeInnerProduct.toFixed(6)}</td>
+                                <td>${r.taxicabDistance.toFixed(4)}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    }
+
+    async function runExplain() {
+        const q = document.getElementById('search-query').value.trim();
+        const box = document.getElementById('search-results');
+        box.innerHTML = '<p class="muted">Running EXPLAIN with enable_seqscan = off...</p>';
+        const res = await fetch(`/api/search/explain?query=${encodeURIComponent(q)}&limit=3`).then(r => r.json());
+        box.innerHTML = `
+            <div class="card">
+                <div class="row" style="justify-content: space-between;">
+                    <strong>HNSW Index Verification</strong>
+                    <span class="badge">${res.usesHnswIndex ? 'Uses idx_posts_embedding (HNSW)' : 'Seq Scan'}</span>
+                </div>
+                <pre>${esc(res.plan.join('\n'))}</pre>
+            </div>
+        `;
+    }
+
+    async function loadRecommendations() {
+        const userId = Number(document.getElementById('rec-user').value);
+        const user = cachedUsers.find(u => u.id === userId);
+        const votesBox = document.getElementById('user-votes-box');
+        if (user) {
+            votesBox.innerHTML = `
+                <div class="card">
+                    <h4>${esc(user.firstName)}'s Comment Votes</h4>
+                    ${user.votes.map(v => `
+                        <div style="margin-bottom: 6px;">
+                            <span class="badge" style="color: ${v.score > 0 ? 'var(--green)' : 'var(--red)'}">
+                                ${v.score > 0 ? '+1 Upvote' : '-1 Downvote'}
+                            </span>
+                            <strong>[${esc(v.postTitle)}]</strong>:
+                            <span class="muted">${esc(v.commentReview)}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+        const recs = await fetch(`/api/recommendations/${userId}?limit=3`).then(r => r.json());
+        document.getElementById('rec-results').innerHTML = `
+            <h4 style="margin: 8px 0;">Top Recommended Unseen Posts</h4>
+            ${recs.map(p => `
+                <div class="card">
+                    <div class="row" style="justify-content: space-between;">
+                        <strong>#${p.id}: ${esc(p.title)}</strong>
+                        <span class="distance">distance to AVG(upvotes): ${p.distance.toFixed(6)}</span>
+                    </div>
+                    <p class="muted" style="margin-bottom: 0;">${esc(p.content)}</p>
+                </div>
+            `).join('')}
+        `;
+    }
+
+    async function loadPosts() {
+        const posts = await fetch('/api/posts').then(r => r.json());
+        document.getElementById('posts-list').innerHTML = posts.map(p => `
+            <div class="card">
+                <div class="row" style="justify-content: space-between;">
+                    <strong>#${p.id}: ${esc(p.title)}</strong>
+                    <span class="badge">vector(${p.embeddingDimensions})</span>
+                </div>
+                <div style="margin: 6px 0;">${p.tags.map(t => `<span class="badge">${esc(t)}</span>`).join('')}</div>
+                <p class="muted" style="margin-bottom: 0;">${esc(p.content)}</p>
+            </div>
+        `).join('');
+    }
+
+    async function createPost() {
+        const title = document.getElementById('new-title').value.trim();
+        const content = document.getElementById('new-content').value.trim();
+        const tags = document.getElementById('new-tags').value.split(',').map(s => s.trim()).filter(Boolean);
+        if (!title || !content) return alert('Title and content are required.');
+        await fetch('/api/posts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, content, tags })
+        });
+        document.getElementById('new-title').value = '';
+        document.getElementById('new-content').value = '';
+        document.getElementById('new-tags').value = '';
+        await loadTags();
+        await loadPosts();
+    }
+
+    loadTags();
+    loadUsers();
+</script>
+</body>
+</html>

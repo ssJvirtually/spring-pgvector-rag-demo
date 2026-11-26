@@ -1,0 +1,9 @@
+target/
+.git/
+.gitignore
+.idea/
+*.iml
+.DS_Store
+README.md
+compose*.yaml
+Dockerfile
